@@ -13,6 +13,7 @@
 
 #include "ailia.h"
 #include "ailia_audio.h"
+#include "ailia_tokenizer.h"
 
 /* 呼び出し規約 */
 
@@ -67,7 +68,7 @@ extern "C" {
 /**
  * \~japanese
  * @def AILIA_VOICE_DICTIONARY_TYPE_G2PW
- * @brief G2PW形式（中国語多音字対応）
+ * @brief G2PW形式(中国語多音字対応)
  *
  * \~english
  * @def AILIA_VOICE_DICTIONARY_TYPE_G2PW
@@ -82,7 +83,7 @@ extern "C" {
 /**
  * \~japanese
  * @def AILIA_VOICE_MODEL_TYPE_TACOTRON2
- * @brief Tacoreon2形式
+ * @brief Tacotron2形式
  *
  * \~english
  * @def AILIA_VOICE_MODEL_TYPE_TACOTRON2
@@ -115,24 +116,35 @@ extern "C" {
 /**
  * \~japanese
  * @def AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3
- * @brief GPT-SoVITS v3形式
+ * @brief GPT-SoVITS V3形式
  *
  * \~english
  * @def AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3
- * @brief Format for GPT-SoVITS v3
+ * @brief Format for GPT-SoVITS V3
  */
 #define AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3 (3)
 
 /**
  * \~japanese
  * @def AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO
- * @brief GPT-SoVITS v2-pro形式
+ * @brief GPT-SoVITS V2 Pro形式
  *
  * \~english
  * @def AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO
- * @brief Format for GPT-SoVITS v2-pro
+ * @brief Format for GPT-SoVITS V2 Pro
  */
 #define AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO (4)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_MODEL_TYPE_QWEN3_TTS
+ * @brief Qwen3-TTS形式
+ *
+ * \~english
+ * @def AILIA_VOICE_MODEL_TYPE_QWEN3_TTS
+ * @brief Format for Qwen3-TTS
+ */
+#define AILIA_VOICE_MODEL_TYPE_QWEN3_TTS (5)
 
 /**
  * \~japanese
@@ -172,6 +184,270 @@ extern "C" {
 #define AILIA_VOICE_FLAG_NONE (0)
 
 /****************************************************************
+ * ステータス定義
+ **/
+
+/*
+ * \~japanese
+ * ailia Voiceの関数はAILIA_VOICE_STATUS_*を返します。ailia SDK、ailia Audio、ailia Tokenizerと共通のステータスは
+ * それらのAILIA_STATUS_*と同じ値です。それ以外のステータスをailia SDKなどが返した場合は
+ * AILIA_VOICE_STATUS_OTHER_ERRORを返し、元の値はailiaVoiceGetErrorDetailで取得できます。
+ *
+ * \~english
+ * The ailia Voice functions return AILIA_VOICE_STATUS_*. The statuses shared with ailia SDK, ailia Audio and
+ * ailia Tokenizer have the same values as their AILIA_STATUS_*. When ailia SDK or the others return any other status,
+ * AILIA_VOICE_STATUS_OTHER_ERROR is returned, and ailiaVoiceGetErrorDetail gives the original value.
+ */
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_SUCCESS
+ * @brief 成功
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_SUCCESS
+ * @brief Successful
+ */
+#define AILIA_VOICE_STATUS_SUCCESS (0)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_INVALID_ARGUMENT
+ * @brief 引数が不正
+ * @remark API呼び出し時の引数を確認してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_INVALID_ARGUMENT
+ * @brief Incorrect argument
+ * @remark Please check the arguments of the called API.
+ */
+#define AILIA_VOICE_STATUS_INVALID_ARGUMENT (-1)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_ERROR_FILE_API
+ * @brief ファイルアクセスに失敗した
+ * @remark 指定したパスのファイルが存在するか、権限を確認してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_ERROR_FILE_API
+ * @brief File access failed
+ * @remark Please check that the file exists and that it can be accessed.
+ */
+#define AILIA_VOICE_STATUS_ERROR_FILE_API (-2)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_INVALID_VERSION
+ * @brief 構造体バージョンが不正
+ * @remark API呼び出し時に指定した構造体バージョンを確認し、正しい構造体バージョンを指定してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_INVALID_VERSION
+ * @brief Incorrect struct version
+ * @remark Please check the struct version passed to the API and pass the correct one.
+ */
+#define AILIA_VOICE_STATUS_INVALID_VERSION (-3)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_BROKEN
+ * @brief 壊れたファイルが渡された
+ * @remark モデルファイルが破損していないかを確認し、正常なモデルを渡してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_BROKEN
+ * @brief A corrupt file was passed
+ * @remark Please check that the model file is not corrupt and pass a correct model.
+ */
+#define AILIA_VOICE_STATUS_BROKEN (-4)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_MEMORY_INSUFFICIENT
+ * @brief メモリが不足している
+ * @remark メインメモリやVRAMの空き容量を確保してからAPIを呼び出してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_MEMORY_INSUFFICIENT
+ * @brief Insufficient memory
+ * @remark Please free main memory or VRAM and call the API again.
+ */
+#define AILIA_VOICE_STATUS_MEMORY_INSUFFICIENT (-5)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_THREAD_ERROR
+ * @brief スレッドの作成に失敗した
+ * @remark スレッド数などシステムリソースを確認し、リソースを開放してからAPIを呼び出してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_THREAD_ERROR
+ * @brief Thread creation failed
+ * @remark Please check system resources such as threads, release them and call the API again.
+ */
+#define AILIA_VOICE_STATUS_THREAD_ERROR (-6)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_INVALID_STATE
+ * @brief 内部状態が不正
+ * @remark APIドキュメントを確認し、呼び出し手順が正しいかどうかを確認してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_INVALID_STATE
+ * @brief The internal state is incorrect
+ * @remark Please check the API document and the order of the API calls.
+ */
+#define AILIA_VOICE_STATUS_INVALID_STATE (-7)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_UNSUPPORTED_NET
+ * @brief 非対応のネットワーク
+ * @remark 非対応のモデルファイルが渡されました。ドキュメント記載のサポートモデルかどうかを確認してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_UNSUPPORTED_NET
+ * @brief Unsupported network
+ * @remark An unsupported model file was passed. Please check that the model is supported in the document.
+ */
+#define AILIA_VOICE_STATUS_UNSUPPORTED_NET (-9)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_GPU_UNSUPPORTED_LAYER
+ * @brief GPUで未対応のレイヤーパラメータが与えられた
+ * @remark GPUで実行できないレイヤーやパラメーターが与えられました。CPUで実行するか、ドキュメント記載のサポート窓口までお問い合わせください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_GPU_UNSUPPORTED_LAYER
+ * @brief A layer parameter not supported on the GPU was given
+ * @remark A layer or parameter that cannot run on the GPU was given. Please run on the CPU or contact the support desk described in the document.
+ */
+#define AILIA_VOICE_STATUS_GPU_UNSUPPORTED_LAYER (-13)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_GPU_ERROR
+ * @brief GPU上での処理中にエラー
+ * @remark 最新のGPUドライバーを利用しているか、VRAMが不足していないかなどを確認してください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_GPU_ERROR
+ * @brief Error during processing on the GPU
+ * @remark Please check that the GPU driver is the latest and that VRAM is sufficient.
+ */
+#define AILIA_VOICE_STATUS_GPU_ERROR (-14)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_UNIMPLEMENTED
+ * @brief 未実装
+ * @remark 指定した環境やモデルでは未実装な機能が呼び出されました。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_UNIMPLEMENTED
+ * @brief Unimplemented
+ * @remark A function that is not available for the environment or the model was called.
+ */
+#define AILIA_VOICE_STATUS_UNIMPLEMENTED (-15)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_LICENSE_NOT_FOUND
+ * @brief 有効なライセンスが見つからない
+ * @remark トライアル版を利用する場合はライセンスファイルが必要です。ライセンスファイルに関しましては、ドキュメント記載のサポート窓口までお問い合わせください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_LICENSE_NOT_FOUND
+ * @brief No valid license found
+ * @remark The trial version requires a license file. Please contact the support desk described in the document.
+ */
+#define AILIA_VOICE_STATUS_LICENSE_NOT_FOUND (-20)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_LICENSE_BROKEN
+ * @brief ライセンスが壊れている
+ * @remark トライアル版を利用する際に必要なライセンスファイルが破損しています。ライセンスファイルに関しましては、ドキュメント記載のサポート窓口までお問い合わせください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_LICENSE_BROKEN
+ * @brief License is broken
+ * @remark The license file required for the trial version is broken. Please contact the support desk described in the document.
+ */
+#define AILIA_VOICE_STATUS_LICENSE_BROKEN (-21)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_LICENSE_EXPIRED
+ * @brief ライセンスの有効期限切れ
+ * @remark トライアル版を利用するのに必要なライセンスファイルの有効期限が切れています。ライセンスファイルに関しましては、ドキュメント記載のサポート窓口までお問い合わせください。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_LICENSE_EXPIRED
+ * @brief License expired
+ * @remark The license file required for the trial version has expired. Please contact the support desk described in the document.
+ */
+#define AILIA_VOICE_STATUS_LICENSE_EXPIRED (-22)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_EOS_NOT_REACHED
+ * @brief 文章の終わり(EOS)を生成しないまま生成の上限に達しました
+ * @remark
+ *   Qwen3-TTSで、ailiaVoiceInferenceとailiaVoiceStreamingComputeが返します。生成の上限は、
+ *   ailiaVoiceSetMaxNewTokensのフレーム数(既定はテキストの長さから決めます)か、モデルの最大長のどちらか早い方です。
+ *   読む位置を見失って崩れた音声が続いた場合などに起きます。
+ *
+ *   ailiaVoiceInferenceは、文章の終わり(EOS)を生成しないまま生成の上限に達した生成を、シードを変えて
+ *   ailiaVoiceSetMaxRetryCountの回数(既定は3回)まで生成し直し、どれもEOSに達しなかった場合にこのコードを返します。
+ *   最後の生成の音声はailiaVoiceGetWaveで取得できますが、崩れている可能性が高い音声です。
+ *
+ *   ストリーミングでは音声を少しずつ返し済みのため、生成し直さずに上限で文章を終えます。
+ *   ailiaVoiceStreamingFlushを呼んだ後に終わった文章の場合だけ、その文章を終えた
+ *   ailiaVoiceStreamingComputeがこのコードを1回返します。失敗ではないため、その呼び出しの音声も
+ *   ailiaVoiceGetWaveで取得でき、ストリーミングはそのまま次の文章へ続きます。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_EOS_NOT_REACHED
+ * @brief The generation limit was reached without generating the end of the sentence (EOS)
+ * @remark
+ *   Returned by ailiaVoiceInference and ailiaVoiceStreamingCompute for Qwen3-TTS. The limit is the number of frames
+ *   of ailiaVoiceSetMaxNewTokens (by default set from the length of the text) or the model's maximum length,
+ *   whichever comes first. It happens, for example, when the model loses its place and goes on with garbled audio.
+ *
+ *   ailiaVoiceInference retries a generation that reached the generation limit without generating the end of the
+ *   sentence (EOS) with other seeds, up to ailiaVoiceSetMaxRetryCount times (3 by default), and returns this code
+ *   when none of the attempts reaches EOS. The audio of the last attempt can be read with ailiaVoiceGetWave, but it
+ *   is likely garbled.
+ *
+ *   Streaming has already returned the audio a little at a time, so it does not generate the sentence again: the
+ *   sentence ends at the limit. Only for a sentence that ends after ailiaVoiceStreamingFlush has been called,
+ *   the ailiaVoiceStreamingCompute call that ends it returns this code once. It is not a failure: the audio of that
+ *   call can be read with ailiaVoiceGetWave, and streaming goes on with the next sentence.
+ */
+#define AILIA_VOICE_STATUS_EOS_NOT_REACHED (-23)
+
+/**
+ * \~japanese
+ * @def AILIA_VOICE_STATUS_OTHER_ERROR
+ * @brief 不明なエラー
+ * @remark
+ *   その他のエラーが発生しました。ailiaVoiceGetErrorDetail()で詳細なエラーメッセージを確認してください。
+ *   ailia SDK、ailia Audio、ailia Tokenizerが上記以外のステータスを返した場合も、このステータスになります。
+ *
+ * \~english
+ * @def AILIA_VOICE_STATUS_OTHER_ERROR
+ * @brief Unknown error
+ * @remark
+ *   Another error occurred. Please check the detailed message with ailiaVoiceGetErrorDetail(). This status is also
+ *   returned when ailia SDK, ailia Audio or ailia Tokenizer return a status other than the ones above.
+ */
+#define AILIA_VOICE_STATUS_OTHER_ERROR (-128)
+
+/****************************************************************
  * G2Pの処理タイプ
  **/
 
@@ -207,8 +483,6 @@ extern "C" {
  * @brief GPT SOVITS Chinese
  */
 #define AILIA_VOICE_G2P_TYPE_GPT_SOVITS_ZH (3)
-
-#define AILIA_VOICE_TEXT_POST_PROCESS_APPEND_PUNCTUATION (2) // 互換性用
 
 /****************************************************************
  * APIコールバック定義
@@ -248,6 +522,17 @@ typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_GET_OUTPUT_BLOB_COU
 typedef const char*(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_GET_ERROR_DETAIL)(struct AILIANetwork *);
 typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_COPY_BLOB_DATA)(struct AILIANetwork* dst_net, unsigned int dst_blob_idx, struct AILIANetwork* src_net, unsigned int src_blob_idx);
 
+// ailia.tokenizer API (Qwen3-TTSでのみ使用。使用しない場合はNULLを設定可能)
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_CREATE)(struct AILIATokenizer**, int, int);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_VOCAB_FILE_A)(struct AILIATokenizer*, const char*);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_VOCAB_FILE_W)(struct AILIATokenizer*, const wchar_t*);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_MERGE_FILE_A)(struct AILIATokenizer*, const char*);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_MERGE_FILE_W)(struct AILIATokenizer*, const wchar_t*);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_ENCODE)(struct AILIATokenizer*, const char*);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_GET_TOKEN_COUNT)(struct AILIATokenizer*, unsigned int*);
+typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_GET_TOKENS)(struct AILIATokenizer*, int*, unsigned int);
+typedef void(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_TOKENIZER_DESTROY)(struct AILIATokenizer*);
+
 /**
 * \~japanese
 * @def AILIA_VOICE_API_CALLBACK_VERSION
@@ -257,7 +542,7 @@ typedef int(AILIA_VOICE_USER_API* AILIA_VOICE_USER_API_AILIA_COPY_BLOB_DATA)(str
 * @def AILIA_VOICE_API_CALLBACK_VERSION
 * @brief Struct version
 */
-#define AILIA_VOICE_API_CALLBACK_VERSION (3)
+#define AILIA_VOICE_API_CALLBACK_VERSION (4)
 
 /* APIコールバック関数構造体 */
 typedef struct _AILIAVoiceApiCallback {
@@ -283,6 +568,15 @@ typedef struct _AILIAVoiceApiCallback {
 	AILIA_VOICE_USER_API_AILIA_GET_OUTPUT_BLOB_COUNT ailiaGetOutputBlobCount;
 	AILIA_VOICE_USER_API_AILIA_GET_ERROR_DETAIL ailiaGetErrorDetail;
 	AILIA_VOICE_USER_API_AILIA_COPY_BLOB_DATA ailiaCopyBlobData;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_CREATE ailiaTokenizerCreate;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_VOCAB_FILE_A ailiaTokenizerOpenVocabFileA;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_VOCAB_FILE_W ailiaTokenizerOpenVocabFileW;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_MERGE_FILE_A ailiaTokenizerOpenMergeFileA;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_OPEN_MERGE_FILE_W ailiaTokenizerOpenMergeFileW;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_ENCODE ailiaTokenizerEncode;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_GET_TOKEN_COUNT ailiaTokenizerGetTokenCount;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_GET_TOKENS ailiaTokenizerGetTokens;
+	AILIA_VOICE_USER_API_AILIA_TOKENIZER_DESTROY ailiaTokenizerDestroy;
 } AILIAVoiceApiCallback;
 
 /****************************************************************
@@ -302,11 +596,11 @@ struct AILIAVoice;
  * @param env_id 計算に利用する推論実行環境のID( ailiaGetEnvironment() で取得)  \ref AILIA_ENVIRONMENT_ID_AUTO にした場合は自動で選択する
  * @param num_thread スレッド数の上限(  \ref AILIA_MULTITHREAD_AUTO  にした場合は自動で設定)
  * @param memory_mode メモリモード(AILIA_MEMORY_MODE_*)
- * @param flag AILIA_VOICE_FLAG_*の論理和
- * @param api_callback ailiaのAPIへのコールバック
+ * @param flags AILIA_VOICE_FLAG_*の論理和
+ * @param callback ailiaのAPIへのコールバック
  * @param version AILIA_VOICE_API_CALLBACK_VERSION
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   ボイスオブジェクトを作成します。
  *
@@ -314,14 +608,14 @@ struct AILIAVoice;
  * @brief Creates a Voice instance.
  * @param net A pointer to the Voice instance pointer
  * @param env_id The ID of the inference backend used for computation (obtained by  ailiaGetEnvironment() ). It is selected automatically if  \ref AILIA_ENVIRONMENT_ID_AUTO  is specified.
- * @param num_thread The upper limit on the number of threads (It is set automatically if  \ref AILIA_MULTITHREAD_AUTO
+ * @param num_thread The upper limit on the number of threads (It is set automatically if
+ *   \ref AILIA_MULTITHREAD_AUTO  is specified.)
  * @param memory_mode The memory mode (AILIA_MEMORY_MODE_*)
- * @param flag OR of AILIA_VOICE_FLAG_*
- * @param api_callback The callback for ailia API
+ * @param flags OR of AILIA_VOICE_FLAG_*
+ * @param callback The callback for ailia API
  * @param version AILIA_VOICE_API_CALLBACK_VERSION
- * is specified.)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   Creates a Voice instance.
  */
@@ -334,7 +628,7 @@ int AILIA_API ailiaVoiceCreate(struct AILIAVoice** net, int env_id, int num_thre
  * @param dictionary_path ユーザ辞書ファイルのパス名(MBSC)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   ailiaVoiceOpenDictionaryFileAの前に呼び出す必要があります。
  *
@@ -344,7 +638,7 @@ int AILIA_API ailiaVoiceCreate(struct AILIAVoice** net, int env_id, int num_thre
  * @param dictionary_path The path name to the user dictionary file (MBSC)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   You need to call before ailiaVoiceOpenDictionaryFileA.
  */
@@ -357,7 +651,7 @@ int AILIA_API ailiaVoiceSetUserDictionaryFileA(struct AILIAVoice* net, const cha
  * @param dictionary_path ユーザ辞書ファイルのパス名(UTF16)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   ailiaVoiceOpenDictionaryFileWの前に呼び出す必要があります。
  *
@@ -367,7 +661,7 @@ int AILIA_API ailiaVoiceSetUserDictionaryFileA(struct AILIAVoice* net, const cha
  * @param dictionary_path The path name to the user dictionary file (UTF16)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   You need to call before ailiaVoiceOpenDictionaryFileW.
  */
@@ -380,7 +674,7 @@ int AILIA_API ailiaVoiceSetUserDictionaryFileW(struct AILIAVoice* net, const wch
  * @param dictionary_path 辞書フォルダのパス名(MBSC)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   中国語を使用する場合、GPT-SoVITS V1では \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN のみ必要です。
  *   GPT-SoVITS V2およびV3では \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN と
@@ -393,7 +687,7 @@ int AILIA_API ailiaVoiceSetUserDictionaryFileW(struct AILIAVoice* net, const wch
  * @param dictionary_path The path name to the dictionary folder (MBSC)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   For Chinese, GPT-SoVITS V1 requires only \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN .
  *   GPT-SoVITS V2 and V3 require both \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN and
@@ -409,7 +703,7 @@ int AILIA_API ailiaVoiceOpenDictionaryFileA(struct AILIAVoice* net, const char* 
  * @param dictionary_path 辞書フォルダのパス名(UTF16)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   中国語を使用する場合、GPT-SoVITS V1では \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN のみ必要です。
  *   GPT-SoVITS V2およびV3では \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN と
@@ -422,7 +716,7 @@ int AILIA_API ailiaVoiceOpenDictionaryFileA(struct AILIAVoice* net, const char* 
  * @param dictionary_path The path name to the dictionary folder (UTF16)
  * @param dictionary_type AILIA_VOICE_DICTIONARY_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   For Chinese, GPT-SoVITS V1 requires only \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN .
  *   GPT-SoVITS V2 and V3 require both \ref AILIA_VOICE_DICTIONARY_TYPE_G2P_CN and
@@ -435,15 +729,15 @@ int AILIA_API ailiaVoiceOpenDictionaryFileW(struct AILIAVoice* net, const wchar_
  * \~japanese
  * @brief モデルを指定します。(MBSC)
  * @param net ネットワークオブジェクトポインタ
- * @param encoder_path onnxファイルのパス名(MBSC)
- * @param decoder1_path onnxファイルのパス名(MBSC)
- * @param decoder2_path onnxファイルのパス名(MBSC)
- * @param wave_path onnxファイルのパス名(MBSC)
- * @param ssl_path onnxファイルのパス名(MBSC)
+ * @param encoder onnxファイルのパス名(MBSC)
+ * @param decoder1 onnxファイルのパス名(MBSC)
+ * @param decoder2 onnxファイルのパス名(MBSC)
+ * @param wave onnxファイルのパス名(MBSC)
+ * @param ssl onnxファイルのパス名(MBSC)
  * @param model_type AILIA_VOICE_MODEL_TYPE_*
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   この関数は非推奨です。代わりにailiaVoiceOpenTacotron2ModelFileA、ailiaVoiceOpenGPTSoVITSV1ModelFileA、
  *   ailiaVoiceOpenGPTSoVITSV2ModelFileAを使用してください。
@@ -459,7 +753,7 @@ int AILIA_API ailiaVoiceOpenDictionaryFileW(struct AILIAVoice* net, const wchar_
  * @param model_type AILIA_VOICE_MODEL_TYPE_*
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   This function is deprecated. Use ailiaVoiceOpenTacotron2ModelFileA, ailiaVoiceOpenGPTSoVITSV1ModelFileA,
  *   ailiaVoiceOpenGPTSoVITSV2ModelFileA instead.
@@ -478,7 +772,7 @@ int AILIA_API ailiaVoiceOpenModelFileA(struct AILIAVoice* net, const char* encod
  * @param model_type AILIA_VOICE_MODEL_TYPE_*
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   この関数は非推奨です。代わりにailiaVoiceOpenTacotron2ModelFileW、ailiaVoiceOpenGPTSoVITSV1ModelFileW、
  *   ailiaVoiceOpenGPTSoVITSV2ModelFileWを使用してください。
@@ -494,7 +788,7 @@ int AILIA_API ailiaVoiceOpenModelFileA(struct AILIAVoice* net, const char* encod
  * @param model_type AILIA_VOICE_MODEL_TYPE_*
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   This function is deprecated. Use ailiaVoiceOpenTacotron2ModelFileW, ailiaVoiceOpenGPTSoVITSV1ModelFileW,
  *   ailiaVoiceOpenGPTSoVITSV2ModelFileW instead.
@@ -511,7 +805,7 @@ int AILIA_API ailiaVoiceOpenModelFileW(struct AILIAVoice* net, const wchar_t* en
  * @param wave onnxファイルのパス名 (waveglow.onnx) (MBSC)
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set Tacotron2 models into a network instance.
@@ -522,7 +816,7 @@ int AILIA_API ailiaVoiceOpenModelFileW(struct AILIAVoice* net, const wchar_t* en
  * @param wave The path name to the onnx file (waveglow.onnx) (MBSC)
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenTacotron2ModelFileA(struct AILIAVoice* net, const char* encoder, const char* decoder1, const char* decoder2, const char* wave, int cleaner_type);
 /**
@@ -535,7 +829,7 @@ int AILIA_API ailiaVoiceOpenTacotron2ModelFileA(struct AILIAVoice* net, const ch
  * @param wave onnxファイルのパス名 (waveglow.onnx) (UTF16)
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set Tacotron2 models into a network instance.
@@ -546,7 +840,7 @@ int AILIA_API ailiaVoiceOpenTacotron2ModelFileA(struct AILIAVoice* net, const ch
  * @param wave The path name to the onnx file (waveglow.onnx) (UTF16)
  * @param cleaner_type AILIA_VOICE_CLEANER_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenTacotron2ModelFileW(struct AILIAVoice* net, const wchar_t* encoder, const wchar_t* decoder1, const wchar_t* decoder2, const wchar_t* wave, int cleaner_type);
 
@@ -560,7 +854,7 @@ int AILIA_API ailiaVoiceOpenTacotron2ModelFileW(struct AILIAVoice* net, const wc
  * @param wave onnxファイルのパス名 (vits.onnx) (MBSC)
  * @param ssl onnxファイルのパス名 (cnhubert.onnx) (MBSC)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set GPT-SoVITS V1 models into a network instance.
@@ -571,7 +865,7 @@ int AILIA_API ailiaVoiceOpenTacotron2ModelFileW(struct AILIAVoice* net, const wc
  * @param wave The path name to the onnx file (vits.onnx) (MBSC)
  * @param ssl The path name to the onnx file (cnhubert.onnx) (MBSC)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV1ModelFileA(struct AILIAVoice* net, const char* encoder, const char* decoder1, const char* decoder2, const char* wave, const char* ssl);
 /**
@@ -584,7 +878,7 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV1ModelFileA(struct AILIAVoice* net, const 
  * @param wave onnxファイルのパス名 (vits.onnx) (UTF16)
  * @param ssl onnxファイルのパス名 (cnhubert.onnx) (UTF16)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set GPT-SoVITS V1 models into a network instance.
@@ -595,7 +889,7 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV1ModelFileA(struct AILIAVoice* net, const 
  * @param wave The path name to the onnx file (vits.onnx) (UTF16)
  * @param ssl The path name to the onnx file (cnhubert.onnx) (UTF16)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV1ModelFileW(struct AILIAVoice* net, const wchar_t* encoder, const wchar_t* decoder1, const wchar_t* decoder2, const wchar_t* wave, const wchar_t* ssl);
 
@@ -608,10 +902,10 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV1ModelFileW(struct AILIAVoice* net, const 
  * @param decoder2 onnxファイルのパス名 (t2s_sdec.onnx) (MBSC)
  * @param wave onnxファイルのパス名 (vits.onnx) (MBSC)
  * @param ssl onnxファイルのパス名 (cnhubert.onnx) (MBSC)
- * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (MBSC)（NULLの場合はBERTを使用しない）
- * @param vocab vocab.txtのパス名 (MBSC)（NULLの場合はBERTを使用しない）
+ * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (MBSC)(NULLの場合はBERTを使用しない)
+ * @param vocab vocab.txtのパス名 (MBSC)(NULLの場合はBERTを使用しない)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set GPT-SoVITS V2 models into a network instance.
@@ -624,7 +918,7 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV1ModelFileW(struct AILIAVoice* net, const 
  * @param chinese_bert The path name to the onnx file (chinese-roberta.onnx) (MBSC) (NULL to disable BERT)
  * @param vocab The path name to the vocab file (vocab.txt) (MBSC) (NULL to disable BERT)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV2ModelFileA(struct AILIAVoice* net, const char* encoder, const char* decoder1, const char* decoder2, const char* wave, const char* ssl, const char* chinese_bert, const char* vocab);
 /**
@@ -636,10 +930,10 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV2ModelFileA(struct AILIAVoice* net, const 
  * @param decoder2 onnxファイルのパス名 (t2s_sdec.onnx) (UTF16)
  * @param wave onnxファイルのパス名 (vits.onnx) (UTF16)
  * @param ssl onnxファイルのパス名 (cnhubert.onnx) (UTF16)
- * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (UTF16)（NULLの場合はBERTを使用しない）
- * @param vocab vocab.txtのパス名 (UTF16)（NULLの場合はBERTを使用しない）
+ * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (UTF16)(NULLの場合はBERTを使用しない)
+ * @param vocab vocab.txtのパス名 (UTF16)(NULLの場合はBERTを使用しない)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set GPT-SoVITS V2 models into a network instance.
@@ -652,7 +946,7 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV2ModelFileA(struct AILIAVoice* net, const 
  * @param chinese_bert The path name to the onnx file (chinese-roberta.onnx) (UTF16) (NULL to disable BERT)
  * @param vocab The path name to the vocab file (vocab.txt) (UTF16) (NULL to disable BERT)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV2ModelFileW(struct AILIAVoice* net, const wchar_t* encoder, const wchar_t* decoder1, const wchar_t* decoder2, const wchar_t* wave, const wchar_t* ssl, const wchar_t* chinese_bert, const wchar_t* vocab);
 
@@ -660,17 +954,17 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV2ModelFileW(struct AILIAVoice* net, const 
  * \~japanese
  * @brief GPT-SoVITS V3向けのモデルを指定します。(MBSC)
  * @param net ネットワークオブジェクトポインタ
- * @param encoder_path onnxファイルのパス名 (t2s_encoder.onnx) (MBSC)
- * @param decoder1_path onnxファイルのパス名 (t2s_fsdec.onnx) (MBSC)
- * @param decoder2_path onnxファイルのパス名 (t2s_sdec.onnx) (MBSC)
- * @param ssl_path onnxファイルのパス名 (cnhubert.onnx) (MBSC)
- * @param vq_path onnxファイルのパス名 (vq_model.onnx) (MBSC)
- * @param cfm_path onnxファイルのパス名 (vq_cfm.onnx) (MBSC)
- * @param bigvgan_path onnxファイルのパス名 (bigvgan_model.onnx) (MBSC)
- * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (MBSC)（NULLの場合はBERTを使用しない）
- * @param vocab vocab.txtのパス名 (MBSC)（NULLの場合はBERTを使用しない）
+ * @param encoder onnxファイルのパス名 (t2s_encoder.onnx) (MBSC)
+ * @param decoder1 onnxファイルのパス名 (t2s_fsdec.onnx) (MBSC)
+ * @param decoder2 onnxファイルのパス名 (t2s_sdec.onnx) (MBSC)
+ * @param ssl onnxファイルのパス名 (cnhubert.onnx) (MBSC)
+ * @param vq onnxファイルのパス名 (vq_model.onnx) (MBSC)
+ * @param cfm onnxファイルのパス名 (vq_cfm.onnx) (MBSC)
+ * @param bigvgan onnxファイルのパス名 (bigvgan_model.onnx) (MBSC)
+ * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (MBSC)(NULLの場合はBERTを使用しない)
+ * @param vocab vocab.txtのパス名 (MBSC)(NULLの場合はBERTを使用しない)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set GPT-SoVITS V3 models into a network instance.
@@ -685,7 +979,7 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV2ModelFileW(struct AILIAVoice* net, const 
  * @param chinese_bert The path name to the onnx file (chinese-roberta.onnx) (MBSC) (NULL to disable BERT)
  * @param vocab The path name to the vocab file (vocab.txt) (MBSC) (NULL to disable BERT)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV3ModelFileA(struct AILIAVoice* net, const char* encoder, const char* decoder1, const char* decoder2, const char* ssl, const char* vq, const char* cfm, const char* bigvgan, const char* chinese_bert, const char* vocab);
 
@@ -700,10 +994,10 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV3ModelFileA(struct AILIAVoice* net, const 
  * @param vq onnxファイルのパス名 (vq_model.onnx) (UTF16)
  * @param cfm onnxファイルのパス名 (vq_cfm.onnx) (UTF16)
  * @param bigvgan onnxファイルのパス名 (bigvgan_model.onnx) (UTF16)
- * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (UTF16)（NULLの場合はBERTを使用しない）
- * @param vocab vocab.txtのパス名 (UTF16)（NULLの場合はBERTを使用しない）
+ * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (UTF16)(NULLの場合はBERTを使用しない)
+ * @param vocab vocab.txtのパス名 (UTF16)(NULLの場合はBERTを使用しない)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Set GPT-SoVITS V3 models into a network instance.
@@ -718,13 +1012,13 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV3ModelFileA(struct AILIAVoice* net, const 
  * @param chinese_bert The path name to the onnx file (chinese-roberta.onnx) (UTF16) (NULL to disable BERT)
  * @param vocab The path name to the vocab file (vocab.txt) (UTF16) (NULL to disable BERT)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV3ModelFileW(struct AILIAVoice* net, const wchar_t* encoder, const wchar_t* decoder1, const wchar_t* decoder2, const wchar_t* ssl, const wchar_t* vq, const wchar_t* cfm, const wchar_t* bigvgan, const wchar_t* chinese_bert, const wchar_t* vocab);
 
 /**
  * \~japanese
- * @brief GPT-SoVITS V2-Pro向けのモデルを指定します。(MBSC)
+ * @brief GPT-SoVITS V2 Pro向けのモデルを指定します。(MBSC)
  * @param net ネットワークオブジェクトポインタ
  * @param encoder onnxファイルのパス名 (t2s_encoder.onnx) (MBSC)
  * @param decoder1 onnxファイルのパス名 (t2s_fsdec.onnx) (MBSC)
@@ -732,13 +1026,13 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV3ModelFileW(struct AILIAVoice* net, const 
  * @param ssl onnxファイルのパス名 (cnhubert.onnx) (MBSC)
  * @param vits onnxファイルのパス名 (vits.onnx) (MBSC)
  * @param sv onnxファイルのパス名 (sv.onnx) (MBSC)
- * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (MBSC)（NULLの場合はBERTを使用しない）
- * @param vocab vocab.txtのパス名 (MBSC)（NULLの場合はBERTを使用しない）
+ * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (MBSC)(NULLの場合はBERTを使用しない)
+ * @param vocab vocab.txtのパス名 (MBSC)(NULLの場合はBERTを使用しない)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
- * @brief Set GPT-SoVITS V2-Pro models into a network instance.
+ * @brief Set GPT-SoVITS V2 Pro models into a network instance.
  * @param net A network instance pointer
  * @param encoder The path name to the onnx file (t2s_encoder.onnx) (MBSC)
  * @param decoder1 The path name to the onnx file (t2s_fsdec.onnx) (MBSC)
@@ -749,13 +1043,13 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV3ModelFileW(struct AILIAVoice* net, const 
  * @param chinese_bert The path name to the onnx file (chinese-roberta.onnx) (MBSC) (NULL to disable BERT)
  * @param vocab The path name to the vocab file (vocab.txt) (MBSC) (NULL to disable BERT)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV2ProModelFileA(struct AILIAVoice* net, const char* encoder, const char* decoder1, const char* decoder2, const char* ssl, const char* vits, const char* sv, const char* chinese_bert, const char* vocab);
 
 /**
  * \~japanese
- * @brief GPT-SoVITS V2-Pro向けのモデルを指定します。(UTF16)
+ * @brief GPT-SoVITS V2 Pro向けのモデルを指定します。(UTF16)
  * @param net ネットワークオブジェクトポインタ
  * @param encoder onnxファイルのパス名 (t2s_encoder.onnx) (UTF16)
  * @param decoder1 onnxファイルのパス名 (t2s_fsdec.onnx) (UTF16)
@@ -763,13 +1057,13 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV2ProModelFileA(struct AILIAVoice* net, con
  * @param ssl onnxファイルのパス名 (cnhubert.onnx) (UTF16)
  * @param vits onnxファイルのパス名 (vits.onnx) (UTF16)
  * @param sv onnxファイルのパス名 (sv.onnx) (UTF16)
- * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (UTF16)（NULLの場合はBERTを使用しない）
- * @param vocab vocab.txtのパス名 (UTF16)（NULLの場合はBERTを使用しない）
+ * @param chinese_bert onnxファイルのパス名 (chinese-roberta.onnx) (UTF16)(NULLの場合はBERTを使用しない)
+ * @param vocab vocab.txtのパス名 (UTF16)(NULLの場合はBERTを使用しない)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
- * @brief Set GPT-SoVITS V2-Pro models into a network instance.
+ * @brief Set GPT-SoVITS V2 Pro models into a network instance.
  * @param net A network instance pointer
  * @param encoder The path name to the onnx file (t2s_encoder.onnx) (UTF16)
  * @param decoder1 The path name to the onnx file (t2s_fsdec.onnx) (UTF16)
@@ -780,28 +1074,156 @@ int AILIA_API ailiaVoiceOpenGPTSoVITSV2ProModelFileA(struct AILIAVoice* net, con
  * @param chinese_bert The path name to the onnx file (chinese-roberta.onnx) (UTF16) (NULL to disable BERT)
  * @param vocab The path name to the vocab file (vocab.txt) (UTF16) (NULL to disable BERT)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceOpenGPTSoVITSV2ProModelFileW(struct AILIAVoice* net, const wchar_t* encoder, const wchar_t* decoder1, const wchar_t* decoder2, const wchar_t* ssl, const wchar_t* vits, const wchar_t* sv, const wchar_t* chinese_bert, const wchar_t* vocab);
 
 /**
  * \~japanese
+ * @brief Qwen3-TTS向けのモデルを指定します。(MBSC)
+ * @param net ネットワークオブジェクトポインタ
+ * @param encoder onnxファイルのパス名 (qwen3_tts_encoder_*.onnx) (MBSC)
+ * @param prompt onnxファイルのパス名 (qwen3_tts_prompt_*.onnx) (MBSC)
+ * @param codec_embedding onnxファイルのパス名 (qwen3_tts_codec_embedding_*.onnx) (MBSC)
+ * @param talker Talkerのパス名 (ONNX: qwen3_tts_talker_*_static_fp16.onnx、
+ *   Core ML: qwen3_tts_talker_*_0.mlmodelc) (MBSC)
+ * @param talker_1 Core MLのTalkerの後半のパス名 (qwen3_tts_talker_*_1.mlmodelc、ONNXのTalkerの場合はNULL)
+ *   (MBSC)
+ * @param code_predictor onnxファイルのパス名 (qwen3_tts_code_predictor_*.onnx) (MBSC)
+ * @param decoder onnxファイルのパス名 (qwen3_tts_decoder_window_*.onnx) (MBSC)
+ * @param vocab vocab.jsonのパス名 (MBSC)
+ * @param merges merges.txtのパス名 (MBSC)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   ailia SDK 1.7.0以降が必要です。
+ *   .mlmodelcディレクトリを指定したモデルは、macOS 15以降とiOS 18以降でCore MLを使用します。他のプラットフォームと
+ *   Core MLを無効にしたビルドでは \ref AILIA_VOICE_STATUS_UNIMPLEMENTED を返します。
+ *   Core MLのTalkerは2つに分割されているため、talkerに_0.mlmodelc、talker_1に_1.mlmodelcを指定します。
+ *   ONNXのTalkerではtalker_1にNULLを指定します。組み合わせが正しくない場合は \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を
+ *   返します。
+ *   ONNXとCore MLはモデルごとに混在できます。リファレンス音声のEncoderはONNXを使用してください。
+ *   Core MLのモデルは初回に開くときにOSが端末向けにコンパイルするため、1分程度かかります。2回目以降はOSの
+ *   キャッシュを使用します。UIスレッド以外から呼び出してください。
+ *   ailiaVoiceInferenceで1回に合成できる長さは、モデルの最大長(ailiaVoiceSetMaxNewTokensを参照)に制限されます。
+ *   Qwen3-TTSはテキストのトークン化にailia Tokenizerを使用するため、ailiaVoiceCreate() のコールバックに
+ *   ailiaTokenizer系のAPIを設定する必要があります。設定されていない場合は \ref AILIA_VOICE_STATUS_INVALID_STATE を
+ *   返します。
+ *
+ * \~english
+ * @brief Set Qwen3-TTS models into a network instance.
+ * @param net A network instance pointer
+ * @param encoder The path name to the onnx file (qwen3_tts_encoder_*.onnx) (MBSC)
+ * @param prompt The path name to the onnx file (qwen3_tts_prompt_*.onnx) (MBSC)
+ * @param codec_embedding The path name to the onnx file (qwen3_tts_codec_embedding_*.onnx) (MBSC)
+ * @param talker The path name to the Talker (ONNX: qwen3_tts_talker_*_static_fp16.onnx,
+ *   Core ML: qwen3_tts_talker_*_0.mlmodelc) (MBSC)
+ * @param talker_1 The path name to the second part of the Core ML Talker (qwen3_tts_talker_*_1.mlmodelc), or NULL
+ *   for the ONNX Talker (MBSC)
+ * @param code_predictor The path name to the onnx file (qwen3_tts_code_predictor_*.onnx) (MBSC)
+ * @param decoder The path name to the onnx file (qwen3_tts_decoder_window_*.onnx) (MBSC)
+ * @param vocab The path name to the vocab file (vocab.json) (MBSC)
+ * @param merges The path name to the merge file (merges.txt) (MBSC)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Qwen3-TTS requires ailia SDK 1.7.0 or later.
+ *   A model given as a .mlmodelc directory uses Core ML on macOS 15+ and iOS 18+. Other platforms and builds with
+ *   Core ML disabled return \ref AILIA_VOICE_STATUS_UNIMPLEMENTED .
+ *   The Core ML Talker is split in two: pass _0.mlmodelc as talker and _1.mlmodelc as talker_1.
+ *   Pass NULL as talker_1 for the ONNX Talker. Other combinations return \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT .
+ *   ONNX and Core ML can be mixed per model. Use ONNX for the encoder of the reference audio.
+ *   The OS compiles Core ML models for the device the first time they are opened, which takes about a minute. Later
+ *   opens use the OS cache. Call this function on a thread other than the UI thread.
+ *   The length one ailiaVoiceInference synthesizes is limited by the model's maximum length (see
+ *   ailiaVoiceSetMaxNewTokens).
+ *   Qwen3-TTS uses ailia Tokenizer to tokenize the text, so the ailiaTokenizer APIs must be set in the callback given
+ *   to ailiaVoiceCreate() . Otherwise \ref AILIA_VOICE_STATUS_INVALID_STATE is returned.
+ */
+int AILIA_API ailiaVoiceOpenQwen3TTSModelFileA(struct AILIAVoice* net, const char* encoder, const char* prompt, const char* codec_embedding, const char* talker, const char* talker_1, const char* code_predictor, const char* decoder, const char* vocab, const char* merges);
+
+/**
+ * \~japanese
+ * @brief Qwen3-TTS向けのモデルを指定します。(UTF16)
+ * @param net ネットワークオブジェクトポインタ
+ * @param encoder onnxファイルのパス名 (qwen3_tts_encoder_*.onnx) (UTF16)
+ * @param prompt onnxファイルのパス名 (qwen3_tts_prompt_*.onnx) (UTF16)
+ * @param codec_embedding onnxファイルのパス名 (qwen3_tts_codec_embedding_*.onnx) (UTF16)
+ * @param talker Talkerのパス名 (ONNX: qwen3_tts_talker_*_static_fp16.onnx、
+ *   Core ML: qwen3_tts_talker_*_0.mlmodelc) (UTF16)
+ * @param talker_1 Core MLのTalkerの後半のパス名 (qwen3_tts_talker_*_1.mlmodelc、ONNXのTalkerの場合はNULL)
+ *   (UTF16)
+ * @param code_predictor onnxファイルのパス名 (qwen3_tts_code_predictor_*.onnx) (UTF16)
+ * @param decoder onnxファイルのパス名 (qwen3_tts_decoder_window_*.onnx) (UTF16)
+ * @param vocab vocab.jsonのパス名 (UTF16)
+ * @param merges merges.txtのパス名 (UTF16)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   ailia SDK 1.7.0以降が必要です。
+ *   .mlmodelcディレクトリを指定したモデルは、macOS 15以降とiOS 18以降でCore MLを使用します。他のプラットフォームと
+ *   Core MLを無効にしたビルドでは \ref AILIA_VOICE_STATUS_UNIMPLEMENTED を返します。
+ *   Core MLのTalkerは2つに分割されているため、talkerに_0.mlmodelc、talker_1に_1.mlmodelcを指定します。
+ *   ONNXのTalkerではtalker_1にNULLを指定します。組み合わせが正しくない場合は \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を
+ *   返します。
+ *   ONNXとCore MLはモデルごとに混在できます。リファレンス音声のEncoderはONNXを使用してください。
+ *   Core MLのモデルは初回に開くときにOSが端末向けにコンパイルするため、1分程度かかります。2回目以降はOSの
+ *   キャッシュを使用します。UIスレッド以外から呼び出してください。
+ *   ailiaVoiceInferenceで1回に合成できる長さは、モデルの最大長(ailiaVoiceSetMaxNewTokensを参照)に制限されます。
+ *   Qwen3-TTSはテキストのトークン化にailia Tokenizerを使用するため、ailiaVoiceCreate() のコールバックに
+ *   ailiaTokenizer系のAPIを設定する必要があります。設定されていない場合は \ref AILIA_VOICE_STATUS_INVALID_STATE を
+ *   返します。
+ *
+ * \~english
+ * @brief Set Qwen3-TTS models into a network instance.
+ * @param net A network instance pointer
+ * @param encoder The path name to the onnx file (qwen3_tts_encoder_*.onnx) (UTF16)
+ * @param prompt The path name to the onnx file (qwen3_tts_prompt_*.onnx) (UTF16)
+ * @param codec_embedding The path name to the onnx file (qwen3_tts_codec_embedding_*.onnx) (UTF16)
+ * @param talker The path name to the Talker (ONNX: qwen3_tts_talker_*_static_fp16.onnx,
+ *   Core ML: qwen3_tts_talker_*_0.mlmodelc) (UTF16)
+ * @param talker_1 The path name to the second part of the Core ML Talker (qwen3_tts_talker_*_1.mlmodelc), or NULL
+ *   for the ONNX Talker (UTF16)
+ * @param code_predictor The path name to the onnx file (qwen3_tts_code_predictor_*.onnx) (UTF16)
+ * @param decoder The path name to the onnx file (qwen3_tts_decoder_window_*.onnx) (UTF16)
+ * @param vocab The path name to the vocab file (vocab.json) (UTF16)
+ * @param merges The path name to the merge file (merges.txt) (UTF16)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Qwen3-TTS requires ailia SDK 1.7.0 or later.
+ *   A model given as a .mlmodelc directory uses Core ML on macOS 15+ and iOS 18+. Other platforms and builds with
+ *   Core ML disabled return \ref AILIA_VOICE_STATUS_UNIMPLEMENTED .
+ *   The Core ML Talker is split in two: pass _0.mlmodelc as talker and _1.mlmodelc as talker_1.
+ *   Pass NULL as talker_1 for the ONNX Talker. Other combinations return \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT .
+ *   ONNX and Core ML can be mixed per model. Use ONNX for the encoder of the reference audio.
+ *   The OS compiles Core ML models for the device the first time they are opened, which takes about a minute. Later
+ *   opens use the OS cache. Call this function on a thread other than the UI thread.
+ *   The length one ailiaVoiceInference synthesizes is limited by the model's maximum length (see
+ *   ailiaVoiceSetMaxNewTokens).
+ *   Qwen3-TTS uses ailia Tokenizer to tokenize the text, so the ailiaTokenizer APIs must be set in the callback given
+ *   to ailiaVoiceCreate() . Otherwise \ref AILIA_VOICE_STATUS_INVALID_STATE is returned.
+ */
+int AILIA_API ailiaVoiceOpenQwen3TTSModelFileW(struct AILIAVoice* net, const wchar_t* encoder, const wchar_t* prompt, const wchar_t* codec_embedding, const wchar_t* talker, const wchar_t* talker_1, const wchar_t* code_predictor, const wchar_t* decoder, const wchar_t* vocab, const wchar_t* merges);
+
+/**
+ * \~japanese
  * @brief G2Pを行います。
  * @param net ボイスオブジェクトポインタ
- * @param text テキスト(UTF8)
+ * @param utf8 テキスト(UTF8)
  * @param g2p_type AILIA_VOICE_G2P_TYPE_*
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   認識した結果はailiaVoiceGetFeatures APIで取得します。
  *
  * \~english
  * @brief Perform g2p
  * @param net A Voice instance pointer
- * @param text Text(UTF8)
+ * @param utf8 Text(UTF8)
  * @param g2p_type AILIA_VOICE_G2P_TYPE_*
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   Get the result with ailiaVoiceGetFeatures API.
  */
@@ -811,18 +1233,18 @@ int AILIA_API ailiaVoiceGraphemeToPhoneme(struct AILIAVoice* net, const char *ut
  * \~japanese
  * @brief ExtractFullContextを行います。
  * @param net ボイスオブジェクトポインタ
- * @param text テキスト(UTF8)
+ * @param utf8 テキスト(UTF8)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   認識した結果はailiaVoiceGetFeaturesAPIで取得します。
  *
  * \~english
  * @brief Perform ExtractFullContext
  * @param net A Voice instance pointer
- * @param text Text (UTF8)
+ * @param utf8 Text (UTF8)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   Get the result with ailiaVoiceGetFeatures API.
  */
@@ -834,14 +1256,14 @@ int AILIA_API ailiaVoiceExtractFullContext(struct AILIAVoice* net, const char *u
  * @param net   ボイスオブジェクトポインタ
  * @param len  フィーチャーの長さ
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  *
  * \~english
  * @brief Gets the size of features. (Include null)
  * @param net   A Voice instance pointer
  * @param len  The length of features
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceGetFeatureLength(struct AILIAVoice* net, unsigned int* len);
 
@@ -852,9 +1274,9 @@ int AILIA_API ailiaVoiceGetFeatureLength(struct AILIAVoice* net, unsigned int* l
  * @param features  フィーチャー(UTF8)
  * @param len フィーチャーの長さ
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
- *   ailiaVoiceGraphemeToPhoneme() もしくは ailiaVoiceExtractFullContext() を一度も実行していない場合は \ref AILIA_STATUS_INVALID_STATE が返ります。
+ *   ailiaVoiceGraphemeToPhoneme() もしくは ailiaVoiceExtractFullContext() を一度も実行していない場合は \ref AILIA_VOICE_STATUS_INVALID_STATE が返ります。
  *
  * \~english
  * @brief Gets the decoded features.
@@ -862,9 +1284,9 @@ int AILIA_API ailiaVoiceGetFeatureLength(struct AILIAVoice* net, unsigned int* l
  * @param features  Features(UTF8)
  * @param len  The length of features
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
- *   If  ailiaVoiceGraphemeToPhoneme()  or ailiaVoiceExtractFullContext() is not run at all, the function returns  \ref AILIA_STATUS_INVALID_STATE .
+ *   If  ailiaVoiceGraphemeToPhoneme()  or ailiaVoiceExtractFullContext() is not run at all, the function returns  \ref AILIA_VOICE_STATUS_INVALID_STATE .
  */
 int AILIA_API ailiaVoiceGetFeatures(struct AILIAVoice* net, char* features, unsigned int len);
 
@@ -873,13 +1295,16 @@ int AILIA_API ailiaVoiceGetFeatures(struct AILIAVoice* net, char* features, unsi
  * @brief 0ショット音声合成のリファレンスとなる波形とテキストを設定します。
  * @param net   ボイスオブジェクトポインタ
  * @param buf  PCM波形 (0 - 1で正規化)
- * @param buf_size バッファサイズ（byte単位）
+ * @param buf_size バッファサイズ(byte単位)
  * @param channels チャンネル数
  * @param sampling_rate サンプリングレート
  * @param features フィーチャー(UTF8)
- * 
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   GPT-SoVITSでは、リファレンス音声のテキストをailiaVoiceGraphemeToPhonemeで変換したフィーチャーを指定します。
+ *   Qwen3-TTSでは、リファレンス音声のテキストをそのまま指定します。
+ *   Qwen3-TTSのストリーミングで文章を生成している間は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
  *
  * \~english
  * @brief Set the waveform and text as references for zero-shot voice synthesis.
@@ -890,24 +1315,126 @@ int AILIA_API ailiaVoiceGetFeatures(struct AILIAVoice* net, char* features, unsi
  * @param sampling_rate sampling rate
  * @param features Feature (UTF8)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   For GPT-SoVITS, pass the features of the text of the reference audio converted by ailiaVoiceGraphemeToPhoneme.
+ *   For Qwen3-TTS, pass the text of the reference audio as it is.
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE is returned while Qwen3-TTS streaming generates a sentence.
  */
 int AILIA_API ailiaVoiceSetReference(struct AILIAVoice* net, float* buf, unsigned int buf_size, unsigned int channels, unsigned int sampling_rate, const char *features);
 
 /**
  * \~japanese
- * @brief GPT-SoVITS v3のCFMサンプリングステップ数を設定します。
- * @param net ボイスオブジェクトポインタ
- * @param steps CFMのEuler ODEステップ数(デフォルト4)
+ * @brief リファレンスデータのサイズを取得します。
+ * @param net   ボイスオブジェクトポインタ
+ * @param size  リファレンスデータのサイズ(byte単位)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   リファレンスデータの説明はailiaVoiceGetReferenceDataを参照してください。リファレンス音声をまだ計算していない
+ *   場合は、ここで計算します。
  *
  * \~english
- * @brief Set the number of CFM sampling steps for GPT-SoVITS v3.
+ * @brief Gets the size of the reference data.
+ * @param net   A Voice instance pointer
+ * @param size  The size of the reference data (byte unit)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   See ailiaVoiceGetReferenceData for the reference data. The reference audio is computed here if it is not yet.
+ */
+int AILIA_API ailiaVoiceGetReferenceDataSize(struct AILIAVoice* net, unsigned int* size);
+
+/**
+ * \~japanese
+ * @brief リファレンスデータを取得します。
+ * @param net   ボイスオブジェクトポインタ
+ * @param buf  リファレンスデータの格納先
+ * @param buf_size バッファサイズ(byte単位、ailiaVoiceGetReferenceDataSizeで取得したサイズ以上)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   リファレンスデータは、ailiaVoiceSetReferenceで設定したリファレンス音声から、開いているモデルが計算した結果
+ *   です。ailiaVoiceSetReferenceDataで設定すると、リファレンス音声なしで同じ音声合成ができます。リファレンス音声を
+ *   まだ計算していない場合は、ここで計算します。
+ *
+ *   Qwen3-TTSでのみ使用でき、GPT-SoVITSでは \ref AILIA_VOICE_STATUS_UNIMPLEMENTED 、Tacotron2では
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。モデルを開き、リファレンスを設定してから呼んでください。そうでない
+ *   場合と、Qwen3-TTSのストリーミングで文章を生成している間は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *
+ *   リファレンスデータには、リファレンスのテキスト、リファレンス音声を符号化したコード、話者埋め込みが含まれます。
+ *   リファレンス音声は含みません。
+ *
+ * \~english
+ * @brief Gets the reference data.
+ * @param net   A Voice instance pointer
+ * @param buf  The buffer for the reference data
+ * @param buf_size  Buffer size (byte unit, at least the size from ailiaVoiceGetReferenceDataSize)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   The reference data is what the open model computes from the reference audio set with ailiaVoiceSetReference.
+ *   Setting it with ailiaVoiceSetReferenceData gives the same speech without the reference audio. The reference
+ *   audio is computed here if it is not yet.
+ *
+ *   It is available only for Qwen3-TTS; GPT-SoVITS returns \ref AILIA_VOICE_STATUS_UNIMPLEMENTED , and Tacotron2
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE . Call it after opening the model and setting a reference; otherwise, and while
+ *   Qwen3-TTS streaming generates a sentence, \ref AILIA_VOICE_STATUS_INVALID_STATE is returned.
+ *
+ *   The reference data holds the reference text, the codes the reference audio is encoded into, and the speaker
+ *   embedding. It holds no reference audio.
+ */
+int AILIA_API ailiaVoiceGetReferenceData(struct AILIAVoice* net, void* buf, unsigned int buf_size);
+
+/**
+ * \~japanese
+ * @brief ailiaVoiceGetReferenceDataで取得したリファレンスデータを、0ショット音声合成のリファレンスとして設定します。
+ * @param net   ボイスオブジェクトポインタ
+ * @param buf  リファレンスデータ
+ * @param buf_size リファレンスデータのサイズ(byte単位)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   ailiaVoiceSetReferenceで設定したリファレンスと同じように使われ、リファレンス音声は不要です。
+ *   ailiaVoiceSetReferenceと同じく、モデルを開く前にも設定でき、モデルを開き直しても保持されます。
+ *
+ *   リファレンスデータは、同じサイズ(0.6B、1.7B)のQwen3-TTSのモデルで使用できます。リファレンスデータが壊れている
+ *   場合と、開いているモデルがQwen3-TTSでない場合は \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を返します。モデルを開く前に
+ *   設定した場合は、音声合成のときにモデルの種類を確認し、違う場合は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *   Qwen3-TTSのストリーミングで文章を生成している間は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *
+ * \~english
+ * @brief Set the reference data from ailiaVoiceGetReferenceData as the reference for zero-shot voice synthesis.
+ * @param net   A Voice instance pointer
+ * @param buf   The reference data
+ * @param buf_size  The size of the reference data (byte unit)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   It is used in the same way as a reference set with ailiaVoiceSetReference, but needs no reference audio. As with
+ *   ailiaVoiceSetReference, it can be set before opening the model and is kept when a model is opened again.
+ *
+ *   The reference data is for a Qwen3-TTS model of the same size (0.6B, 1.7B). \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT is
+ *   returned for broken reference data and when the open model is not Qwen3-TTS. When the data is set before opening
+ *   the model, the model type is checked at synthesis, which returns \ref AILIA_VOICE_STATUS_INVALID_STATE for another type.
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE is also returned while Qwen3-TTS streaming generates a sentence.
+ */
+int AILIA_API ailiaVoiceSetReferenceData(struct AILIAVoice* net, const void* buf, unsigned int buf_size);
+
+/**
+ * \~japanese
+ * @brief GPT-SoVITS V3のCFMサンプリングステップ数を設定します。
+ * @param net ボイスオブジェクトポインタ
+ * @param steps CFMのEuler ODEステップ数(既定4)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *
+ * \~english
+ * @brief Set the number of CFM sampling steps for GPT-SoVITS V3.
  * @param net A Voice instance pointer
  * @param steps Number of Euler ODE steps for CFM (default 4)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  */
 int AILIA_API ailiaVoiceSetSampleSteps(struct AILIAVoice* net, int steps);
 
@@ -915,9 +1442,9 @@ int AILIA_API ailiaVoiceSetSampleSteps(struct AILIAVoice* net, int steps);
  * \~japanese
  * @brief 音声合成の速度を設定します。
  * @param net ボイスオブジェクトポインタ
- * @param speed 速度(デフォルト1.0、0より大きい値)
+ * @param speed 速度(既定1.0、0より大きい値)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   GPT-SoVITS V2およびV3で使用できます。V1では無効です。
  *
@@ -926,7 +1453,7 @@ int AILIA_API ailiaVoiceSetSampleSteps(struct AILIAVoice* net, int steps);
  * @param net A Voice instance pointer
  * @param speed Speed value (default 1.0, must be greater than 0)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   Supported by GPT-SoVITS V2 and V3. Not effective for V1.
  */
@@ -934,24 +1461,234 @@ int AILIA_API ailiaVoiceSetSpeed(struct AILIAVoice* net, float speed);
 
 /**
  * \~japanese
+ * @brief 音声合成のサンプリングのパラメータ(temperature、top_k、top_p、repetition_penalty)をまとめて設定します。
+ * @param net ボイスオブジェクトポインタ
+ * @param temperature 温度(0より大きい値、負の値でモデルの既定値)
+ * @param top_k 確率の高い順に選ぶトークンの数(1以上、負の値でモデルの既定値)
+ * @param top_p 確率の高い順に選ぶトークンの累積確率(0より大きく1以下、1で無効、負の値でモデルの既定値)
+ * @param repetition_penalty 生成済みのトークンのスコアを割る係数(0より大きい値、1で無効、負の値でモデルの既定値)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   値が範囲外の場合は \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を返します。モデルの既定値に戻すには負の値を指定して
+ *   ください。
+ *   設定はモデルを開き直しても保持されます。次のailiaVoiceInferenceから使用します。ストリーミングでは、次に
+ *   生成を始める文章から使用します。
+ *
+ *   各モデルでの用途と既定値は次のとおりです。
+ *   - Qwen3-TTS:Talker(コードの1段目)のサンプリングに使用します。既定値はtemperature 0.9、top_k 50、top_p 1.0、
+ *     repetition_penalty 1.5です。repetition_penaltyは、その文章で直近に生成した64個のトークンに適用します。
+ *     Code Predictor(コードの2〜16段目)はtemperature 0.9、top_k 50で固定です。文章の終わり(EOS)が最も確率の高い
+ *     トークンの場合は、サンプリングによらず文章を終えます。
+ *   - GPT-SoVITS(V1、V2、V3、V2 Pro):T2Sモデルの意味トークンのサンプリングに使用します。既定値は
+ *     temperature 1.0、top_p 1.0、repetition_penalty 1.35、top_kはV1とV2が5、V3とV2 Proが15です。
+ *   - Tacotron2:サンプリングを行わないため使用しません。
+ *
+ * \~english
+ * @brief Set the sampling parameters of speech synthesis (temperature, top_k, top_p, repetition_penalty) at once.
+ * @param net A Voice instance pointer
+ * @param temperature Temperature (greater than 0; a negative value uses the model's default)
+ * @param top_k The number of the most likely tokens to sample from (1 or more; a negative value uses the model's
+ *   default)
+ * @param top_p The cumulative probability of the most likely tokens to sample from (greater than 0 and at most 1;
+ *   1 disables it; a negative value uses the model's default)
+ * @param repetition_penalty Divisor of the scores of tokens already generated (greater than 0; 1 disables it;
+ *   a negative value uses the model's default)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT is returned for a value out of range. Pass a negative value to go back to the
+ *   model's default.
+ *   The setting is kept when a model is opened again. It applies from the next ailiaVoiceInference, and in streaming
+ *   from the next sentence that starts generating.
+ *
+ *   How each model uses it, and its defaults:
+ *   - Qwen3-TTS: the sampling of the Talker (the first code group). The defaults are temperature 0.9, top_k 50,
+ *     top_p 1.0 and repetition_penalty 1.5. repetition_penalty applies to the last 64 tokens generated in the
+ *     sentence. The Code Predictor (code groups 2 to 16) is fixed at temperature 0.9 and top_k 50. When the end of
+ *     the sentence (EOS) is the most likely token, the sentence ends regardless of sampling.
+ *   - GPT-SoVITS (V1, V2, V3, V2 Pro): the sampling of semantic tokens in the T2S model. The defaults are
+ *     temperature 1.0, top_p 1.0, repetition_penalty 1.35, and top_k 5 for V1 and V2, 15 for V3 and V2 Pro.
+ *   - Tacotron2: not used, as it does not sample.
+ */
+int AILIA_API ailiaVoiceSetSamplingParameters(struct AILIAVoice* net, float temperature, int top_k, float top_p, float repetition_penalty);
+
+/**
+ * \~japanese
+ * @brief 音声合成の乱数のシードを設定します。
+ * @param net ボイスオブジェクトポインタ
+ * @param seed シード(0以上、既定は0)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   負の値の場合は \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を返します。
+ *   生成のたびに乱数をシードから始めるため、同じ入力と設定からは同じ出力になります。別の出力にしたい場合は、
+ *   別のシードを設定してください。生成し直す場合( \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED を参照)も、同じ入力と
+ *   設定からは同じ出力になります。ストリーミングでは、文章ごとにシードから乱数を始めます。
+ *   設定はモデルを開き直しても保持されます。次のailiaVoiceInferenceから使用します。ストリーミングでは、次に
+ *   生成を始める文章から使用します。
+ *
+ *   各モデルでの用途は次のとおりです。
+ *   - Qwen3-TTS:TalkerとCode Predictorのサンプリングに使用します。
+ *   - GPT-SoVITS(V1、V2、V3、V2 Pro):使用しません。乱数はモデルの中で決まり、設定できません。プロセスを
+ *     起動するたびに同じ乱数から始まり、推論のたびに変わります。
+ *   - Tacotron2:使用しません。
+ *
+ * \~english
+ * @brief Set the seed of the random numbers of speech synthesis.
+ * @param net A Voice instance pointer
+ * @param seed Seed (0 or more, 0 by default)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT is returned for a negative value.
+ *   Every generation starts its random numbers from the seed, so the same input and settings give the same output.
+ *   Set another seed for another output. Generations run again (see \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED ) also
+ *   give the same output for the same input and settings. In streaming, each sentence starts its random numbers
+ *   from the seed.
+ *   The setting is kept when a model is opened again. It applies from the next ailiaVoiceInference, and in streaming
+ *   from the next sentence that starts generating.
+ *
+ *   How each model uses it:
+ *   - Qwen3-TTS: the sampling of the Talker and the Code Predictor.
+ *   - GPT-SoVITS (V1, V2, V3, V2 Pro): not used. Their random numbers are internal to the models and cannot be set.
+ *     They start from the same numbers every time the process starts, and change with every inference.
+ *   - Tacotron2: not used.
+ */
+int AILIA_API ailiaVoiceSetSeed(struct AILIAVoice* net, int seed);
+
+/**
+ * \~japanese
+ * @brief 1回の生成で生成する音声フレーム数の上限を設定します。
+ * @param net ボイスオブジェクトポインタ
+ * @param max_new_tokens 音声フレーム数の上限(0でテキストの長さから自動で決める(既定)、-1でモデルの最大長、
+ *   1以上でそのフレーム数)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   Qwen3-TTSで使用します。GPT-SoVITSとTacotron2では使用しません。-2以下の場合は
+ *   \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を返します。
+ *   1フレームは0.08秒(12.5フレームで1秒)です。上限に達した場合は \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED を
+ *   参照してください。
+ *   - 0(既定):テキストのトークン数の12倍と192フレーム(約15秒)のうち多い方で、テキストの長さに応じた上限です。
+ *   - -1:モデルの最大長(ONNXは512フレーム、Core MLは1024フレームで、リファレンス音声のプロンプトの分を含みます)まで
+ *     生成します。
+ *   - 1以上:そのフレーム数で打ち切ります。テキストを読み終える前でも打ち切ります。ストリーミングでは、
+ *     ailiaVoiceStreamingFlushの前もそのフレーム数を超えて生成しません。
+ *   どの設定でも、モデルの最大長で文章を終えます。
+ *   ailiaVoiceInferenceでは入力したテキスト全体に、ストリーミングでは自動で区切った文章ごとに適用します。
+ *   設定はモデルを開き直しても保持されます。次のailiaVoiceInferenceから使用します。ストリーミングでは、次に
+ *   生成を始める文章から使用します。
+ *
+ * \~english
+ * @brief Set the limit of the audio frames one generation generates.
+ * @param net A Voice instance pointer
+ * @param max_new_tokens The limit of the audio frames (0 sets it from the length of the text (the default), -1 is
+ *   the model's maximum length, and 1 or more is the number of frames)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Used by Qwen3-TTS. GPT-SoVITS and Tacotron2 do not use it. \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT is returned for -2
+ *   or less.
+ *   A frame is 0.08 s (12.5 frames per second). For a generation that reaches the limit, see
+ *   \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED .
+ *   - 0 (default): the larger of 12 times the number of text tokens and 192 frames (about 15 s), a limit set from the
+ *     length of the text.
+ *   - -1: up to the model's maximum length (512 frames for ONNX, 1024 for Core ML, including the prompt of the
+ *     reference audio).
+ *   - 1 or more: it stops at that number of frames, even before the text has been read. In streaming, a sentence
+ *     does not generate more frames before ailiaVoiceStreamingFlush either.
+ *   With any setting, the sentence ends at the model's maximum length.
+ *   It applies to the whole text of ailiaVoiceInference, and in streaming to each sentence split automatically.
+ *   The setting is kept when a model is opened again. It applies from the next ailiaVoiceInference, and in streaming
+ *   from the next sentence that starts generating.
+ */
+int AILIA_API ailiaVoiceSetMaxNewTokens(struct AILIAVoice* net, int max_new_tokens);
+
+/**
+ * \~japanese
+ * @brief 文章の終わり(EOS)を生成しないまま生成の上限に達した生成を、生成し直す回数の上限を設定します。
+ * @param net ボイスオブジェクトポインタ
+ * @param max_retry_count 生成し直す回数の上限(0以上、既定は3、0で生成し直さない)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   Qwen3-TTSのailiaVoiceInferenceで使用します。GPT-SoVITSとTacotron2では使用しません。負の値の場合は
+ *   \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT を返します。
+ *   最大で1+max_retry_count回生成し、生成し直すたびに、その文章の生成時間が追加でかかります。生成し直しの詳細と、
+ *   ストリーミングでは生成し直さないことは \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED を参照してください。
+ *   設定はモデルを開き直しても保持されます。次のailiaVoiceInferenceから使用します。
+ *
+ * \~english
+ * @brief Set how many times a generation that reached the generation limit without generating the end of the
+ *   sentence (EOS) is run again at most.
+ * @param net A Voice instance pointer
+ * @param max_retry_count The most times to generate again (0 or more, 3 by default, 0 does not generate again)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Used by ailiaVoiceInference of Qwen3-TTS. GPT-SoVITS and Tacotron2 do not use it.
+ *   \ref AILIA_VOICE_STATUS_INVALID_ARGUMENT is returned for a negative value.
+ *   The text is generated up to 1+max_retry_count times, and each new attempt takes the generation time of the
+ *   sentence again. See \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED for how it generates again, and that streaming does
+ *   not.
+ *   The setting is kept when a model is opened again. It applies from the next ailiaVoiceInference.
+ */
+int AILIA_API ailiaVoiceSetMaxRetryCount(struct AILIAVoice* net, int max_retry_count);
+
+/**
+ * \~japanese
+ * @brief 音声合成する言語を設定します。
+ * @param net ボイスオブジェクトポインタ
+ * @param language 言語コード(UTF8)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   Qwen3-TTSで使用します。GPT-SoVITSではailiaVoiceGraphemeToPhonemeのg2p_typeで
+ *   言語を指定するため、この設定は使用しません。
+ *   languageには"auto"、"zh"、"en"、"ja"、"ko"、"de"、"fr"、"ru"、"pt"、"es"、"it"を
+ *   指定できます。既定は"auto"で、テキストから言語を自動で判定します。
+ *   Qwen3-TTSのストリーミングで文章を生成している間に言語を変更すると \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *
+ * \~english
+ * @brief Set the language for speech synthesis.
+ * @param net A Voice instance pointer
+ * @param language Language code (UTF8)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Used by Qwen3-TTS. GPT-SoVITS selects the language with the g2p_type argument of
+ *   ailiaVoiceGraphemeToPhoneme, so this setting is not used.
+ *   The language can be "auto", "zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es" or "it".
+ *   The default is "auto", which detects the language from the text.
+ *   Changing the language while Qwen3-TTS streaming generates a sentence returns \ref AILIA_VOICE_STATUS_INVALID_STATE .
+ */
+int AILIA_API ailiaVoiceSetLanguage(struct AILIAVoice* net, const char* language);
+
+/**
+ * \~japanese
  * @brief G2Pで使用するモデルタイプを設定します。
  * @param net ボイスオブジェクトポインタ
- * @param model_type モデルタイプ（AILIA_VOICE_MODEL_TYPE_GPT_SOVITS, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO）
+ * @param model_type モデルタイプ(AILIA_VOICE_MODEL_TYPE_GPT_SOVITS、AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2、
+ *   AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3、AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   G2Pを単独で使用する際に、モデルファイルを与えずにモデルタイプを設定することに使用します。
- *   ailiaVoiceOpenModelFileAまたはailiaVoiceOpenGPTSoVITSV3ModelFileAを呼び出した場合は自動的に設定されるため、本APIの呼び出しは不要です。
+ *   モデルを開く関数(ailiaVoiceOpenGPTSoVITSV2ModelFileAなど)を呼び出した場合は自動的に設定されるため、
+ *   本APIの呼び出しは不要です。
  *
  * \~english
  * @brief Set the model type used for G2P processing.
  * @param net A Voice instance pointer
- * @param model_type Model type (AILIA_VOICE_MODEL_TYPE_GPT_SOVITS, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO)
+ * @param model_type Model type (AILIA_VOICE_MODEL_TYPE_GPT_SOVITS, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2,
+ *   AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V3, AILIA_VOICE_MODEL_TYPE_GPT_SOVITS_V2_PRO)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   Used to set the model type when using G2P standalone without opening model files.
- *   If ailiaVoiceOpenModelFileA or ailiaVoiceOpenGPTSoVITSV3ModelFileA is called, the model type is set automatically, so calling this API is not required.
+ *   A function that opens models (such as ailiaVoiceOpenGPTSoVITSV2ModelFileA) sets the model type automatically, so
+ *   calling this API is not required then.
  */
 int AILIA_API ailiaVoiceSetModelType(struct AILIAVoice* net, int model_type);
 
@@ -959,32 +1696,201 @@ int AILIA_API ailiaVoiceSetModelType(struct AILIAVoice* net, int model_type);
  * \~japanese
  * @brief 推論を行います。
  * @param net ボイスオブジェクトポインタ
- * @param text テキスト(UTF8)
+ * @param utf8 テキスト(UTF8)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
  *   音声合成した結果はailiaVoiceGetWave APIで取得します。
+ *   Qwen3-TTSのストリーミング中(ailiaVoiceStreamingStartの後)は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *   ストリーミング中はailiaVoiceStreamingPushTextとailiaVoiceStreamingComputeを使用してください。
+ *   Qwen3-TTSで、生成し直しても文章の終わり(EOS)に達しなかった場合は \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED を
+ *   返します。
  *
  * \~english
  * @brief Perform inference
  * @param net A Voice instance pointer
- * @param text Text(UTF8)
+ * @param utf8 Text(UTF8)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
  *   Get the result with ailiaVoiceGetWave API.
+ *   Returns \ref AILIA_VOICE_STATUS_INVALID_STATE while Qwen3-TTS is streaming (after ailiaVoiceStreamingStart);
+ *   use ailiaVoiceStreamingPushText and ailiaVoiceStreamingCompute instead.
+ *   For Qwen3-TTS, \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED is returned when generating again does not reach the end
+ *   of the sentence (EOS) either.
  */
 int AILIA_API ailiaVoiceInference(struct AILIAVoice* net, const char *utf8);
 
 /**
  * \~japanese
+ * @brief Qwen3-TTSのテキスト入力ストリーミングを開始します。
+ * @param net ボイスオブジェクトポインタ
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   モデルとリファレンス音声を設定してから呼んでください。Qwen3-TTS以外のモデルでは
+ *   \ref AILIA_VOICE_STATUS_UNIMPLEMENTED を返します。ストリーミング中に呼んだ場合は、計算していないテキストと
+ *   生成中の文章を捨てて開始し直します。
+ *   ストリーミングは、テキストの追加(ailiaVoiceStreamingPushText、ailiaVoiceStreamingFlush)と
+ *   計算(ailiaVoiceStreamingCompute)を分けて行います。追加は計算を行わずにすぐに戻ります。
+ *   音声は文章ごとに生成します。文章は、ailiaVoiceStreamingFlushまでに追加したテキストか、長いテキストを
+ *   自動で区切った一部分で、1回の発話として生成します。
+ *   同じインスタンスのAPIはスレッドセーフではないため、ailiaVoiceStreamingPushTextとailiaVoiceStreamingFlushも
+ *   含めて、同じスレッドから呼び出してください。
+ *   ストリーミング中はailiaVoiceInferenceを使用できません。
+ *
+ * \~english
+ * @brief Starts text input streaming for Qwen3-TTS.
+ * @param net A Voice instance pointer
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Call it after setting the models and the reference audio. \ref AILIA_VOICE_STATUS_UNIMPLEMENTED is returned for
+ *   models other than Qwen3-TTS. Called while streaming, it discards the text not yet computed and the sentence being
+ *   generated, and starts again.
+ *   Streaming separates adding text (ailiaVoiceStreamingPushText, ailiaVoiceStreamingFlush), which returns at once
+ *   without computing, from computing (ailiaVoiceStreamingCompute).
+ *   The audio is generated sentence by sentence. A sentence is the text added up to ailiaVoiceStreamingFlush, or a
+ *   part of a long text split automatically, and is generated as one utterance.
+ *   The APIs of one instance are not thread-safe: call them from the same thread, ailiaVoiceStreamingPushText and
+ *   ailiaVoiceStreamingFlush included.
+ *   ailiaVoiceInference is unavailable while streaming.
+ */
+int AILIA_API ailiaVoiceStreamingStart(struct AILIAVoice *net);
+
+/**
+ * \~japanese
+ * @brief ストリーミングにテキストを追加します。
+ * @param net ボイスオブジェクトポインタ
+ * @param utf8 追加するテキスト(UTF8、空文字列も可)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   テキストを保持するだけで計算は行いません。音声はailiaVoiceStreamingComputeで生成します。
+ *   LLMの出力の差分をそのまま渡せます。文字の途中で分割されたUTF8も、続きと合わせて処理します。
+ *   ailiaVoiceStreamingStartの前と、生成に失敗した後は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *
+ * \~english
+ * @brief Adds text to the stream.
+ * @param net A Voice instance pointer
+ * @param utf8 Text to add (UTF8, an empty string is accepted)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Only stores the text; ailiaVoiceStreamingCompute generates the audio. LLM output deltas can be passed as they
+ *   are, including UTF8 split inside a character.
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE is returned before ailiaVoiceStreamingStart and after a generation error.
+ */
+int AILIA_API ailiaVoiceStreamingPushText(struct AILIAVoice *net, const char *utf8);
+
+/**
+ * \~japanese
+ * @brief それまでに追加したテキストで文章を終えます。
+ * @param net ボイスオブジェクトポインタ
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   文章の終わりを記録するだけで計算は行いません。ailiaVoiceStreamingComputeが文章の残りの音声を生成します。
+ *   この後に追加したテキストは次の文章になります。
+ *   テキストの終わり(LLMの応答の終わり)に1回だけ呼ぶことを推奨します。長いテキストは、文の終わり
+ *   (。！？. ! ?など、各言語の句読点)や、長い文では読点や空白で自動的に区切って生成します。
+ *   文の終わりごとに呼ぶと短い文章を単独で生成することになり、読む位置を見失って崩れた音声が続く場合が
+ *   あります。
+ *   ailiaVoiceStreamingStartの前と、生成に失敗した後は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *
+ * \~english
+ * @brief Ends the sentence with the text added so far.
+ * @param net A Voice instance pointer
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Only records the end of the sentence; ailiaVoiceStreamingCompute generates the rest of it. Text added afterwards
+ *   forms the next sentence.
+ *   Calling it once at the end of the text (the end of an LLM response) is recommended. Long text is split
+ *   automatically at the end of a sentence in the text (。！？. ! ? and the like in each language), and in a long
+ *   sentence of the text at commas or spaces. Calling it at the end of every sentence in the text generates short
+ *   sentences on their own, which may lose their place and go on with garbled audio.
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE is returned before ailiaVoiceStreamingStart and after a generation error.
+ */
+int AILIA_API ailiaVoiceStreamingFlush(struct AILIAVoice *net);
+
+/**
+ * \~japanese
+ * @brief 追加されたテキストから音声を少しずつ生成します。
+ * @param net ボイスオブジェクトポインタ
+ * @param more 新しいテキストを待たずに続けて計算できるかの格納先(できる場合は1、そうでなければ0)
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   1回の呼び出しで最大8音声フレーム(0.64秒)分を生成し、ailiaVoiceGetWaveで取得できる音声は
+ *   その呼び出しで生成した分だけです(0サンプルの場合もあります)。moreが1の間は繰り返し呼び、
+ *   0になったらテキストの追加を待ってください。ailiaVoiceStreamingFlushの前の文章は追加済みのテキストに応じて
+ *   生成するため、テキストが少ないうちは0サンプルの場合があります。
+ *   ailiaVoiceStreamingFlush済みの文章は最後まで生成するまでmoreが1になり、その間に追加したテキストは次の文章として
+ *   保持します。
+ *   ailiaVoiceStreamingStartの前と、生成に失敗した後は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。生成に失敗した
+ *   場合はailiaVoiceStreamingStartで開始し直してください。
+ *   文章の終わり(EOS)を生成しないまま生成の上限に達した文章では \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED を返す
+ *   場合があります(そのコードを参照)。
+ *
+ * \~english
+ * @brief Generates audio from the added text a little at a time.
+ * @param net A Voice instance pointer
+ * @param more Where to store whether another call can make progress without new text (1 if it can, 0 otherwise)
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Each call generates up to 8 audio frames (0.64 s); ailiaVoiceGetWave returns only the audio generated by that
+ *   call (possibly zero samples). Call it again while more is 1, and wait for more text when it is 0. A sentence
+ *   before ailiaVoiceStreamingFlush is generated only as far as its text allows, so a call may yield zero samples
+ *   while little text has been added. A sentence ended by ailiaVoiceStreamingFlush keeps more at 1 until it has been
+ *   generated to the end; text added meanwhile is kept for the next sentence.
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE is returned before ailiaVoiceStreamingStart and after a generation error; start
+ *   again with ailiaVoiceStreamingStart after an error.
+ *   \ref AILIA_VOICE_STATUS_EOS_NOT_REACHED may be returned for a sentence that reached the generation limit without
+ *   generating the end of the sentence (EOS) (see that code).
+ */
+int AILIA_API ailiaVoiceStreamingCompute(struct AILIAVoice *net, unsigned int *more);
+
+/**
+ * \~japanese
+ * @brief ストリーミングを終了し、通常推論モードに戻ります。
+ * @param net ボイスオブジェクトポインタ
+ * @return
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   計算は行わずにすぐに終了します。計算していないテキストと生成中の文章は捨てます。
+ *   テキストの最後まで合成するには、ailiaVoiceStreamingFlushを呼び、moreが0になるまで
+ *   ailiaVoiceStreamingComputeを呼んでから終了してください。
+ *   途中で止める場合も、この関数でストリーミングを終了してください。
+ *   ailiaVoiceStreamingStartの前は \ref AILIA_VOICE_STATUS_INVALID_STATE を返します。
+ *
+ * \~english
+ * @brief Ends streaming and restores normal inference mode.
+ * @param net A Voice instance pointer
+ * @return
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   Ends at once without computing: text not yet computed and the sentence being generated are discarded. To
+ *   synthesize to the end of the text, call ailiaVoiceStreamingFlush and then ailiaVoiceStreamingCompute until more
+ *   is 0 before ending.
+ *   Call this function to stop midway as well.
+ *   \ref AILIA_VOICE_STATUS_INVALID_STATE is returned before ailiaVoiceStreamingStart.
+ */
+int AILIA_API ailiaVoiceStreamingEnd(struct AILIAVoice *net);
+
+
+/**
+ * \~japanese
  * @brief 波形の情報を取得します。
  * @param net   ボイスオブジェクトポインタ
- * @param samples  サンプル数（チャンネル単位）
+ * @param samples  サンプル数(チャンネル単位)
  * @param channels  チャンネル数
  * @param sampling_rate  サンプリングレート
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ * @details
+ *   ストリーミングでは、直前のailiaVoiceStreamingComputeで生成した分の情報を返します。
  *
  * \~english
  * @brief Gets the information of wave.
@@ -993,7 +1899,9 @@ int AILIA_API ailiaVoiceInference(struct AILIAVoice* net, const char *utf8);
  * @param channels  Number of channels
  * @param sampling_rate  Sampling rate
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
+ * @details
+ *   In streaming, it returns the information of the audio generated by the last ailiaVoiceStreamingCompute.
  */
 int AILIA_API ailiaVoiceGetWaveInfo(struct AILIAVoice* net, unsigned int* samples, unsigned int* channels, unsigned int* sampling_rate);
 
@@ -1002,21 +1910,23 @@ int AILIA_API ailiaVoiceGetWaveInfo(struct AILIAVoice* net, unsigned int* sample
  * @brief 波形を取得します。
  * @param net   ボイスオブジェクトポインタ
  * @param buf  PCM波形 (0 - 1で正規化)
- * @param buf_size バッファサイズ（byte単位）
+ * @param buf_size バッファサイズ(byte単位)
  * @return
- *   成功した場合は \ref AILIA_STATUS_SUCCESS 、そうでなければエラーコードを返す。
+ *   成功した場合は \ref AILIA_VOICE_STATUS_SUCCESS 、そうでなければエラーコードを返す。
  * @details
- *   ailiaVoiceInference() を一度も実行していない場合は \ref AILIA_STATUS_INVALID_STATE が返ります。
+ *   ailiaVoiceInference() を一度も実行していない場合は \ref AILIA_VOICE_STATUS_INVALID_STATE が返ります。
+ *   ストリーミングでは、直前のailiaVoiceStreamingComputeで生成した分だけを返します。
  *
  * \~english
- * @brief Gets the decoded features.
+ * @brief Gets the wave.
  * @param net   A Voice instance pointer
  * @param buf   PCM Wave (Normalized by 0 - 1)
  * @param buf_size  Buffer size (Byte unit)
  * @return
- *   If this function is successful, it returns  \ref AILIA_STATUS_SUCCESS , or an error code otherwise.
+ *   If this function is successful, it returns  \ref AILIA_VOICE_STATUS_SUCCESS , or an error code otherwise.
  * @details
- *   If  ailiaVoiceInference() is not run at all, the function returns  \ref AILIA_STATUS_INVALID_STATE .
+ *   If  ailiaVoiceInference() is not run at all, the function returns  \ref AILIA_VOICE_STATUS_INVALID_STATE .
+ *   In streaming, it returns only the audio generated by the last ailiaVoiceStreamingCompute.
  */
 int AILIA_API ailiaVoiceGetWave(struct AILIAVoice* net, float* buf, unsigned int buf_size);
 
@@ -1040,6 +1950,10 @@ void AILIA_API ailiaVoiceDestroy(struct AILIAVoice* net);
  * @details
  *   返値は解放する必要はありません。
  *   文字列の有効期間は次にailiaVoiceのAPIを呼ぶまでです。
+ *   直前に呼んだAPIのエラーの詳細を返します。ailiaVoiceGetWaveInfo、ailiaVoiceGetWave、ailiaVoiceGetFeatureLength、
+ *   ailiaVoiceGetFeaturesは、その前に呼んだAPIの詳細を変えません。
+ *   ailia SDK、ailia Audio、ailia Tokenizerのステータスを \ref AILIA_VOICE_STATUS_OTHER_ERROR として返した場合は、
+ *   先頭に「ailia status」と元の値が付きます。
  *
  * \~english
  * @brief Returns the details of errors.
@@ -1049,6 +1963,10 @@ void AILIA_API ailiaVoiceDestroy(struct AILIAVoice* net);
  * @details
  *   The return value does not have to be released.
  *   The string is valid until the next ailiaVoice API function is called.
+ *   It is the detail of the API function called last. ailiaVoiceGetWaveInfo, ailiaVoiceGetWave,
+ *   ailiaVoiceGetFeatureLength and ailiaVoiceGetFeatures keep the detail of the function called before them.
+ *   When a status of ailia SDK, ailia Audio or ailia Tokenizer is returned as \ref AILIA_VOICE_STATUS_OTHER_ERROR ,
+ *   the detail starts with "ailia status" and the original value.
  */
 const char* AILIA_API ailiaVoiceGetErrorDetail(struct AILIAVoice* net);
 
@@ -1061,6 +1979,7 @@ const char* AILIA_API ailiaVoiceGetErrorDetail(struct AILIAVoice* net);
 #define ailiaVoiceOpenGPTSoVITSV2ModelFile ailiaVoiceOpenGPTSoVITSV2ModelFileW
 #define ailiaVoiceOpenGPTSoVITSV3ModelFile ailiaVoiceOpenGPTSoVITSV3ModelFileW
 #define ailiaVoiceOpenGPTSoVITSV2ProModelFile ailiaVoiceOpenGPTSoVITSV2ProModelFileW
+#define ailiaVoiceOpenQwen3TTSModelFile ailiaVoiceOpenQwen3TTSModelFileW
 #else
 #define ailiaVoiceSetUserDictionaryFile ailiaVoiceSetUserDictionaryFileA
 #define ailiaVoiceOpenDictionaryFile ailiaVoiceOpenDictionaryFileA
@@ -1070,6 +1989,7 @@ const char* AILIA_API ailiaVoiceGetErrorDetail(struct AILIAVoice* net);
 #define ailiaVoiceOpenGPTSoVITSV2ModelFile ailiaVoiceOpenGPTSoVITSV2ModelFileA
 #define ailiaVoiceOpenGPTSoVITSV3ModelFile ailiaVoiceOpenGPTSoVITSV3ModelFileA
 #define ailiaVoiceOpenGPTSoVITSV2ProModelFile ailiaVoiceOpenGPTSoVITSV2ProModelFileA
+#define ailiaVoiceOpenQwen3TTSModelFile ailiaVoiceOpenQwen3TTSModelFileA
 #endif
 
 #ifdef __cplusplus
